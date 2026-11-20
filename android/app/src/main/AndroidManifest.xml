@@ -43,8 +43,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https"
-                    android:host="odhiambokelly.github.io"
-                    android:pathPrefix="/BioRadio" />
+                    android:host="bioradioapp.github.io" />
             </intent-filter>
         </activity>
 

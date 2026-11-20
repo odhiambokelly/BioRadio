@@ -7,7 +7,7 @@ Built to work on 2G, 3G and 4G.
 
 It's a static site, so there's no build step.
 
-- **GitHub Pages:** Settings → Pages → Deploy from branch → `main` / root. The site is served at `https://<user>.github.io/BioRadio/`.
+- **GitHub Pages:** Settings → Pages → Deploy from branch → `main` / root. The site is served at `https://bioradioapp.github.io/`.
 - **Locally:** serve the folder with any static server (for example `npx serve .` or `python -m http.server`) and open `http://localhost:<port>/`.
 
 ## Download / install the app
@@ -29,7 +29,7 @@ The **⬇ Download App** button installs BioRadio like a normal app:
 
 - Every country has its own page, such as `kenya/`, `ghana/` or `united-kingdom/`, with its own title, description and structured data (schema.org `RadioStation` list). Each page lists its stations in plain HTML, so search engines can read them without running JavaScript.
 - `sitemap.xml` lists the home page and all country pages. Share previews on WhatsApp, Facebook and X use `og-image.png`.
-- **To get indexed:** add the site in [Google Search Console](https://search.google.com/search-console) as a *URL prefix* property (`https://odhiambokelly.github.io/BioRadio/`). Verify it with the HTML-tag method by pasting the tag into the `<head>` of `index.html`, then submit `sitemap.xml`. Do the same in [Bing Webmaster Tools](https://www.bing.com/webmasters).
+- **To get indexed:** add the site in [Google Search Console](https://search.google.com/search-console) as a *URL prefix* property (`https://bioradioapp.github.io/`). Verify it with the HTML-tag method by pasting the tag into the `<head>` of `index.html`, then submit `sitemap.xml`. Do the same in [Bing Webmaster Tools](https://www.bing.com/webmasters).
 - A custom domain (for example `bioradio.co.ke`) usually ranks better than a `github.io` address. GitHub Pages supports one under Settings → Pages.
 
 **After changing stations,** rebuild the country pages and sitemap:

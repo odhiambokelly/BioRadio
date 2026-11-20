@@ -1,6 +1,6 @@
 # Builds the BioRadio Android app (APK) on GitHub's servers and publishes it on the Releases page.
 # The latest APK is always at:
-#   https://github.com/odhiambokelly/BioRadio/releases/latest/download/BioRadio.apk
+#   https://bioradioapp.github.io/app/  (short link; it redirects to the latest release)
 #
 # Signing: if the repository secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD are set,
 # they are used. Otherwise a key is created on the first run and saved in android/app/release.keystore
