@@ -23,6 +23,8 @@ The **⬇ Download App** button installs BioRadio like a normal app:
 - One small HTML file (no web fonts, no frameworks). Station logos are tiny 96×96 WebP files that load only when scrolled into view and are cached for offline use.
 - **Data saver** switch (turns on automatically on 2G / "Save data"): uses 48 kbps versions of the BBC streams and low-bitrate versions of iono.fm (South African) streams.
 - HLS (`.m3u8`) streams adapt their quality to the connection. Browsers without built-in HLS load [hls.js](https://github.com/video-dev/hls.js) only when needed.
+- **2G badge and 📶 2G button:** stations whose stream is about 64 kbps or less (or that have a data-saver version) carry a green **2G** badge; the 📶 2G button shows only those. Bitrates were measured from the live streams.
+- On 2G / data saver the player collects a few seconds of audio before starting and refills briefly instead of stuttering, and it switches to a lighter stream automatically if one exists and the stream keeps stalling.
 - Up to 10 automatic retries on weak connections, and quick skipping of stations that are offline.
 
 ## Search engines (Google, Bing)
