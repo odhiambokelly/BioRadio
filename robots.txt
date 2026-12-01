@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://bioradioapp.github.io/sitemap.xml
+Sitemap: https://odhiambokelly.github.io/BioRadio/sitemap.xml

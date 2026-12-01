@@ -6,11 +6,11 @@ plugins {
 def buildNumber = project.hasProperty('versionCode') ? project.property('versionCode').toString().toInteger() : 1
 
 android {
-    namespace 'io.github.bioradioapp'
+    namespace 'io.github.odhiambokelly.bioradio'
     compileSdk 34
 
     defaultConfig {
-        applicationId 'io.github.bioradioapp'
+        applicationId 'io.github.odhiambokelly.bioradio'
         minSdk 21
         targetSdk 34
         versionCode buildNumber

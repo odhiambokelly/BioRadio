@@ -12,7 +12,7 @@
     - writes sitemap.xml and robots.txt
 #>
 $ErrorActionPreference = 'Stop'
-$SiteUrl = 'https://bioradioapp.github.io/'
+$SiteUrl = 'https://odhiambokelly.github.io/BioRadio/'
 $Root = Split-Path -Parent $PSScriptRoot
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $indexPath = Join-Path $Root 'index.html'
