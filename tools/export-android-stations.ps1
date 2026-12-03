@@ -1,0 +1,27 @@
+# Copies the station list from index.html into the Android app (assets/stations.json),
+# so the app and the website always play the same stations.
+# Run after changing stations:  powershell -ExecutionPolicy Bypass -File tools\export-android-stations.ps1
+$ErrorActionPreference = 'Stop'
+$SiteUrl = 'https://odhiambokelly.github.io/BioRadio/'
+$Root = Split-Path -Parent $PSScriptRoot
+$utf8 = New-Object System.Text.UTF8Encoding $false
+$html = [IO.File]::ReadAllText((Join-Path $Root 'index.html'), $utf8)
+$m = [regex]::Match($html, '<script id="stationData" type="application/json">([\s\S]*?)</script>')
+if (-not $m.Success) { throw 'stationData block not found' }
+$data = ($m.Groups[1].Value -replace '<\\/', '</') | ConvertFrom-Json
+
+$out = New-Object System.Collections.Generic.List[object]
+foreach ($g in $data) {
+    foreach ($s in $g.s) {
+        $logo = if ($s[4]) { $SiteUrl + 'logos/' + $s[4] } else { $null }
+        $out.Add([ordered]@{
+            country = $g.c; cc = $g.cc; name = $s[0]; genre = $s[1]; freq = $s[2];
+            url = $s[3]; low = $s[5]; logo = $logo; kbps = $s[6]
+        })
+    }
+}
+$dir = Join-Path $Root 'android\app\src\main\assets'
+New-Item -ItemType Directory -Force $dir | Out-Null
+$json = ConvertTo-Json -InputObject $out.ToArray() -Depth 4 -Compress
+[IO.File]::WriteAllText((Join-Path $dir 'stations.json'), $json, $utf8)
+"exported $($out.Count) stations to android\app\src\main\assets\stations.json"

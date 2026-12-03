@@ -14,7 +14,7 @@ android {
         minSdk 21
         targetSdk 34
         versionCode buildNumber
-        versionName "1.0.${buildNumber}"
+        versionName "2.0.${buildNumber}"
     }
 
     signingConfigs {
@@ -29,6 +29,8 @@ android {
     buildTypes {
         release {
             minifyEnabled false
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.release
         }
     }
@@ -40,7 +42,11 @@ android {
 }
 
 dependencies {
-    // Google's Trusted Web Activity helper: opens the site full-screen in Chrome,
-    // with background audio and lock-screen controls. Falls back to a WebView if Chrome is missing.
-    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+    // Media3: the player, the media session (lock screen, Bluetooth, steering wheel) and Android Auto.
+    def media3 = "1.4.1"
+    implementation "androidx.media3:media3-exoplayer:$media3"
+    implementation "androidx.media3:media3-exoplayer-hls:$media3"
+    implementation "androidx.media3:media3-session:$media3"
+    implementation "androidx.core:core:1.13.1"
+    implementation "com.google.guava:guava:33.0.0-android"
 }

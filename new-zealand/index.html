@@ -322,6 +322,10 @@
         .buffer-bar.active { display: block; }
         .buffer-bar-fill { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
         .buffer-bar-pulse { animation: live 1s infinite; }
+        .link-btn { border: none; background: none; color: var(--accent); font: inherit; font-size: 0.8rem; font-weight: 700; margin-left: 10px; padding: 4px 6px; cursor: pointer; text-transform: none; letter-spacing: 0; }
+        .sleep-btn.on { background: var(--gold); color: var(--accent-ink); width: auto; padding: 0 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 800; }
+        /* Battery: pause decorative animations while the tab is in the background */
+        body.is-hidden *, body.is-hidden *::before, body.is-hidden *::after { animation-play-state: paused !important; }
         .network-badge { position: fixed; right: 12px; bottom: calc(76px + var(--safe-b)); z-index: 1001; display: none; background: var(--bg-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 0.66rem; font-weight: 700; color: var(--text-3); }
         .network-badge.active { display: block; }
         .network-badge.slow { color: var(--gold); }
@@ -414,11 +418,12 @@
                 <button class="install-btn" id="installBtn">⬇ Download</button>
             </div>
             <label class="data-saver"><input type="checkbox" id="dataSaver"><span class="switch" aria-hidden="true"></span>Data saver (2G)</label>
+            <label class="data-saver"><input type="checkbox" id="notifyOffline"><span class="switch" aria-hidden="true"></span>Alert me when a station is offline</label>
             <div class="install-help" id="installHelp"></div>
         </div>
 
         <section class="recent" id="recent" aria-label="Recently played">
-            <h2 class="section-title">Recently played</h2>
+            <h2 class="section-title">Recently played <button class="link-btn" id="clearRecent" type="button">Clear</button></h2>
             <div class="recent-row" id="recentRow"></div>
         </section>
 
@@ -456,6 +461,7 @@
                     <button class="volume-btn" id="volUpBtn" aria-label="Volume up">+</button>
                 </div>
                 <button class="control-btn" id="nextBtn" aria-label="Next station">⏭</button>
+                <button class="control-btn sleep-btn" id="sleepBtn" aria-label="Sleep timer">🌙</button>
                 <button class="stop-btn" id="stopBtn">■ Stop</button>
             </div>
         </div>
@@ -787,7 +793,7 @@
         const npLogo = document.getElementById('npLogo');
         function loadRecent() { try { return JSON.parse(localStorage.getItem('bioradio-recent') || '[]'); } catch (e) { return []; } }
         function renderRecent() {
-            const cards = loadRecent().map(r => allStations.find(s => s.name === r.n && s.country === r.c)).filter(Boolean).slice(0, 8);
+            const cards = loadRecent().map(r => allStations.find(s => s.name === r.n && s.country === r.c)).filter(Boolean).slice(0, 30);
             recentEl.classList.toggle('visible', cards.length > 0);
             recentRow.innerHTML = cards.map(s => {
                 const logo = s.element.dataset.logo ? s.element.dataset.logo.replace('logos/', '') : null;
@@ -802,7 +808,7 @@
             if (logo) npLogo.src = logo;
             const list = loadRecent().filter(r => !(r.n === card.dataset.name && r.c === card.dataset.country));
             list.unshift({ n: card.dataset.name, c: card.dataset.country });
-            try { localStorage.setItem('bioradio-recent', JSON.stringify(list.slice(0, 8))); } catch (e) {}
+            try { localStorage.setItem('bioradio-recent', JSON.stringify(list.slice(0, 30))); } catch (e) {}
             renderRecent();
         }
         renderRecent();
@@ -1079,6 +1085,7 @@
                 const failedIndex = currentStationIndex;
                 stopAudio();
                 card.classList.add('offline');
+                notifyStationOffline(name);
                 showToast('Connection Failed',
                     name + ' — Tried ' + attempts + ' times. This stream may be offline or geo-blocked.', 'error');
                 const sessionAtFail = playSession;
@@ -1359,6 +1366,71 @@
             }
         });
 
+
+        // ===== ALERTS: browser notification when a station goes offline =====
+        const notifyBox = document.getElementById('notifyOffline');
+        let notifyOn = false;
+        try { notifyOn = localStorage.getItem('bioradio-notify') === '1'; } catch (e) {}
+        notifyBox.checked = notifyOn;
+        function saveNotifyPref(on) { try { localStorage.setItem('bioradio-notify', on ? '1' : '0'); } catch (e) {} }
+        notifyBox.addEventListener('change', async () => {
+            if (!notifyBox.checked) { notifyOn = false; saveNotifyPref(false); return; }
+            if (!('Notification' in window)) {
+                notifyBox.checked = false; showToast('Not supported', 'This browser cannot show notifications.', 'error'); return;
+            }
+            let permission = Notification.permission;
+            if (permission !== 'granted') permission = await Notification.requestPermission();
+            if (permission !== 'granted') {
+                notifyBox.checked = false; notifyOn = false; saveNotifyPref(false);
+                showToast('Notifications blocked', 'Allow notifications for this site in your browser settings.', 'error');
+                return;
+            }
+            notifyOn = true; saveNotifyPref(true);
+            showToast('Alerts on', 'We will tell you when a station goes offline while BioRadio is open.', 'success');
+        });
+        function notifyStationOffline(name) {
+            if (!notifyOn || !('Notification' in window) || Notification.permission !== 'granted') return;
+            const title = 'BioRadio: station offline';
+            const opts = { body: name + ' is not playing right now.', icon: 'bioradio-logo-192.png', badge: 'bioradio-logo-192.png', tag: 'offline-' + name };
+            if (navigator.serviceWorker) {
+                navigator.serviceWorker.ready.then(reg => reg.showNotification(title, opts)).catch(() => { try { new Notification(title, opts); } catch (e) {} });
+            } else {
+                try { new Notification(title, opts); } catch (e) {}
+            }
+        }
+
+        // ===== HISTORY: clear =====
+        document.getElementById('clearRecent').addEventListener('click', () => {
+            try { localStorage.removeItem('bioradio-recent'); } catch (e) {}
+            renderRecent();
+            showToast('History cleared', 'Recently played list is empty.', 'info');
+        });
+
+        // ===== SLEEP TIMER: stop playback after 15, 30 or 60 minutes =====
+        const sleepBtn = document.getElementById('sleepBtn');
+        const SLEEP_STEPS = [0, 15, 30, 60];
+        let sleepStep = 0, sleepTimeout = null;
+        sleepBtn.addEventListener('click', () => {
+            sleepStep = (sleepStep + 1) % SLEEP_STEPS.length;
+            clearTimeout(sleepTimeout); sleepTimeout = null;
+            const mins = SLEEP_STEPS[sleepStep];
+            if (mins) {
+                sleepTimeout = setTimeout(() => {
+                    stopAudio(); sleepStep = 0; sleepBtn.classList.remove('on'); sleepBtn.textContent = '🌙';
+                    showToast('Sleep timer', 'Playback stopped. Goodnight.', 'info');
+                }, mins * 60000);
+                sleepBtn.classList.add('on'); sleepBtn.textContent = '🌙 ' + mins + 'm';
+                showToast('Sleep timer', 'Playback stops in ' + mins + ' minutes.', 'info');
+            } else {
+                sleepBtn.classList.remove('on'); sleepBtn.textContent = '🌙';
+                showToast('Sleep timer', 'Sleep timer off.', 'info');
+            }
+        });
+
+        // ===== BATTERY: pause decorative animations when BioRadio is in the background =====
+        document.addEventListener('visibilitychange', () => {
+            document.body.classList.toggle('is-hidden', document.hidden);
+        });
 
         // Register service worker for PWA
         if ('serviceWorker' in navigator) {
