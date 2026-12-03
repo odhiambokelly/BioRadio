@@ -360,10 +360,20 @@ public class MainActivity extends Activity {
         bar.addView(miniPlay);
         TextView next = pill("⏭");
         next.setOnClickListener(v -> {
-            if (controller != null) controller.seekToNext();
+            if (controller != null) playRelative(1);
         });
         bar.addView(next);
         return bar;
+    }
+
+    /** Next (+1) or previous (-1) station in the catalogue. The app picks the station itself, so this
+     *  does not depend on the player reporting that "next" is available. */
+    private void playRelative(int direction) {
+        if (controller == null || all.isEmpty()) return;
+        Station s = current();
+        int n = all.size();
+        int base = s == null ? 0 : s.index;
+        play(all.get(((base + direction) % n + n) % n));
     }
 
     private void togglePlay() {
@@ -443,7 +453,7 @@ public class MainActivity extends Activity {
         TextView prev = pill("⏮");
         prev.setTextSize(20);
         prev.setOnClickListener(v -> {
-            if (controller != null) controller.seekToPrevious();
+            if (controller != null) playRelative(-1);
         });
         fullPlay = pill("▶");
         fullPlay.setTextSize(26);
@@ -452,7 +462,7 @@ public class MainActivity extends Activity {
         TextView next = pill("⏭");
         next.setTextSize(20);
         next.setOnClickListener(v -> {
-            if (controller != null) controller.seekToNext();
+            if (controller != null) playRelative(1);
         });
         transport.addView(prev);
         LinearLayout.LayoutParams mid = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
