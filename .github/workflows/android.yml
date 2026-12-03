@@ -65,7 +65,22 @@ jobs:
 
       - name: Build APK
         working-directory: android
-        run: gradle --no-daemon assembleRelease -PversionCode=${{ github.run_number }}
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle --no-daemon assembleRelease -PversionCode=${{ github.run_number }} 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+
+      - name: Report build errors as annotations
+        if: failure()
+        shell: bash
+        run: |
+          # Log downloads need admin rights, so the compiler errors are printed as annotations instead.
+          grep -E "error:|warning: \[|What went wrong|Execution failed|> " "$RUNNER_TEMP/gradle.log" | head -60 | while IFS= read -r line; do
+            clean=$(echo "$line" | tr -d '\r' | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+            echo "::error title=Build error::$clean"
+          done
+          echo "--- full tail of log ---"
+          tail -80 "$RUNNER_TEMP/gradle.log"
 
       - name: Show signing fingerprint (for assetlinks.json)
         run: keytool -list -v -keystore "$KEYSTORE_FILE" -storepass "$KEYSTORE_PASSWORD" -alias bioradio | grep -E "SHA256:"
