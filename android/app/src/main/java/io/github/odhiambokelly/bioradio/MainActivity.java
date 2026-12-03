@@ -2,12 +2,14 @@ package io.github.odhiambokelly.bioradio;
 
 import android.app.Activity;
 import android.content.ComponentName;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -15,6 +17,8 @@ import android.widget.AdapterView;
 import android.widget.BaseAdapter;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -30,10 +34,12 @@ import com.google.common.util.concurrent.ListenableFuture;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
-/** Simple phone screen: pick a station, see what is playing, filter lists, change settings. */
+/** Phone screen: countries, stations with logos, favourites, history, settings and the player bar. */
 public class MainActivity extends Activity {
 
     private static final int BG = 0xFF0D0F17;
@@ -43,16 +49,36 @@ public class MainActivity extends Activity {
     private static final int MUTED = 0xFF737889;
     private static final int[] BADGE_COLOURS = {0xFFE74C3C, 0xFF3498DB, 0xFF9B59B6, 0xFF16A085, 0xFFE67E22, 0xFF2C3E50, 0xFFD35400, 0xFF27AE60};
 
-    private enum Filter { ALL, SLOW_2G, HISTORY, FAVOURITES }
+    private static final int ROW_HEADER = 0, ROW_STATION = 1, ROW_COUNTRY = 2, ROW_BACK = 3;
+
+    private enum Filter { ALL, COUNTRIES, SLOW_2G, HISTORY, FAVOURITES }
+
+    /** One line in the list. */
+    private static final class Row {
+        final int type;
+        final String title;
+        final String cc;
+        final int count;
+        final Station station;
+
+        Row(int type, String title, String cc, int count, Station station) {
+            this.type = type;
+            this.title = title;
+            this.cc = cc;
+            this.count = count;
+            this.station = station;
+        }
+    }
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private List<Station> all;
-    private final List<Station> shown = new ArrayList<>();
+    private final List<Row> rows = new ArrayList<>();
     private Set<Integer> favs = Collections.emptySet();
     private Filter filter = Filter.ALL;
+    private String openCountry;            // set when a country is opened from the Countries list
 
     private ListView list;
-    private StationAdapter adapter;
+    private RowAdapter adapter;
     private final TextView[] filterButtons = new TextView[Filter.values().length];
     private TextView clearHistory;
     private TextView nowText;
@@ -81,9 +107,13 @@ public class MainActivity extends Activity {
         for (Filter f : Filter.values()) {
             TextView t = pill(label(f));
             final Filter chosen = f;
-            t.setOnClickListener(v -> { filter = chosen; refresh(); });
+            t.setOnClickListener(v -> {
+                filter = chosen;
+                if (chosen != Filter.COUNTRIES) openCountry = null;
+                refresh();
+            });
             filterButtons[f.ordinal()] = t;
-            filters.addView(t, weighted(dp(4)));
+            filters.addView(t, weighted());
         }
         root.addView(filters);
 
@@ -113,12 +143,12 @@ public class MainActivity extends Activity {
         historyRow.addView(clearHistory);
         root.addView(historyRow);
 
-        adapter = new StationAdapter();
+        adapter = new RowAdapter();
         list = new ListView(this);
         list.setAdapter(adapter);
         list.setDividerHeight(0);
         list.setBackgroundColor(BG);
-        list.setOnItemClickListener((AdapterView<?> parent, View view, int position, long id) -> play(shown.get(position)));
+        list.setOnItemClickListener((AdapterView<?> parent, View view, int position, long id) -> onRowClick(rows.get(position)));
         root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         // Player bar
@@ -127,7 +157,7 @@ public class MainActivity extends Activity {
         bar.setPadding(dp(12), dp(10), dp(8), dp(10));
         nowText = text("Choose a station", 14, TEXT, true);
         nowText.setSingleLine(true);
-        nowText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        nowText.setEllipsize(TextUtils.TruncateAt.END);
         bar.addView(nowText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView prev = pill("⏮");
         prev.setOnClickListener(v -> { if (controller != null) controller.seekToPrevious(); });
@@ -197,23 +227,60 @@ public class MainActivity extends Activity {
 
     // --------------------------------------------------------------- list
 
+    private void onRowClick(Row r) {
+        switch (r.type) {
+            case ROW_STATION:
+                play(r.station);
+                break;
+            case ROW_COUNTRY:
+                openCountry = r.cc;
+                refresh();
+                break;
+            case ROW_BACK:
+                openCountry = null;
+                refresh();
+                break;
+            default:
+                break;
+        }
+    }
+
     private void refresh() {
         favs = Prefs.favourites(this);
-        shown.clear();
+        rows.clear();
         switch (filter) {
+            case COUNTRIES:
+                if (openCountry == null) {
+                    for (Map.Entry<String, CountryInfo> e : countries().entrySet()) {
+                        rows.add(new Row(ROW_COUNTRY, e.getValue().name, e.getKey(), e.getValue().count, null));
+                    }
+                } else {
+                    String name = null;
+                    rows.add(new Row(ROW_BACK, "‹ All countries", null, 0, null));
+                    for (Station s : all) {
+                        if (!s.cc.equals(openCountry)) continue;
+                        if (name == null) { name = s.country; rows.add(new Row(ROW_HEADER, name, null, 0, null)); }
+                        rows.add(new Row(ROW_STATION, null, null, 0, s));
+                    }
+                }
+                break;
             case SLOW_2G:
-                for (Station s : all) if (s.low != null || (s.kbps > 0 && s.kbps <= 70)) shown.add(s);
+                addByCountry(true);
                 break;
             case HISTORY:
-                for (int idx : Prefs.history(this)) if (idx >= 0 && idx < all.size()) shown.add(all.get(idx));
+                for (int idx : Prefs.history(this)) {
+                    if (idx >= 0 && idx < all.size()) rows.add(new Row(ROW_STATION, null, null, 0, all.get(idx)));
+                }
                 break;
             case FAVOURITES:
                 List<Integer> sorted = new ArrayList<>(favs);
                 Collections.sort(sorted);
-                for (int idx : sorted) if (idx >= 0 && idx < all.size()) shown.add(all.get(idx));
+                for (int idx : sorted) {
+                    if (idx >= 0 && idx < all.size()) rows.add(new Row(ROW_STATION, null, null, 0, all.get(idx)));
+                }
                 break;
             default:
-                shown.addAll(all);
+                addByCountry(false);
         }
         for (Filter f : Filter.values()) {
             boolean on = f == filter;
@@ -224,56 +291,132 @@ public class MainActivity extends Activity {
         adapter.notifyDataSetChanged();
     }
 
-    private final class StationAdapter extends BaseAdapter {
-        @Override public int getCount() { return shown.size(); }
-        @Override public Object getItem(int position) { return shown.get(position); }
-        @Override public long getItemId(int position) { return shown.get(position).index; }
+    /** Stations grouped under a heading per country. */
+    private void addByCountry(boolean only2g) {
+        String current = null;
+        for (Station s : all) {
+            if (only2g && !(s.low != null || (s.kbps > 0 && s.kbps <= 70))) continue;
+            if (!s.country.equals(current)) {
+                current = s.country;
+                rows.add(new Row(ROW_HEADER, current, null, 0, null));
+            }
+            rows.add(new Row(ROW_STATION, null, null, 0, s));
+        }
+    }
+
+    private static final class CountryInfo {
+        final String name;
+        int count;
+        CountryInfo(String name) { this.name = name; }
+    }
+
+    private Map<String, CountryInfo> countries() {
+        Map<String, CountryInfo> out = new LinkedHashMap<>();
+        for (Station s : all) {
+            CountryInfo info = out.get(s.cc);
+            if (info == null) { info = new CountryInfo(s.country); out.put(s.cc, info); }
+            info.count++;
+        }
+        return out;
+    }
+
+    private final class RowAdapter extends BaseAdapter {
+        @Override public int getCount() { return rows.size(); }
+        @Override public Object getItem(int position) { return rows.get(position); }
+        @Override public long getItemId(int position) { return position; }
+        @Override public int getViewTypeCount() { return 4; }
+        @Override public int getItemViewType(int position) { return rows.get(position).type; }
+        @Override public boolean isEnabled(int position) { return rows.get(position).type != ROW_HEADER; }
 
         @Override
         public View getView(int position, View convertView, ViewGroup parent) {
-            final Station s = shown.get(position);
-            LinearLayout row = row();
-            row.setPadding(dp(12), dp(10), dp(10), dp(10));
-
-            TextView badge = text(initials(s.name), 14, Color.WHITE, true);
-            badge.setGravity(Gravity.CENTER);
-            badge.setBackground(circle(BADGE_COLOURS[Math.abs(s.name.hashCode()) % BADGE_COLOURS.length]));
-            row.addView(badge, new LinearLayout.LayoutParams(dp(46), dp(46)));
-
-            LinearLayout middle = column();
-            middle.setPadding(dp(12), 0, dp(6), 0);
-            TextView name = text(s.name, 16, TEXT, true);
-            name.setSingleLine(true);
-            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            middle.addView(name);
-            StringBuilder meta = new StringBuilder();
-            if (s.low != null || (s.kbps > 0 && s.kbps <= 70)) meta.append("2G · ");
-            meta.append(s.country);
-            if (s.freq != null) meta.append(" · ").append(s.freq);
-            if (s.genre != null) meta.append(" · ").append(s.genre);
-            TextView sub = text(meta.toString(), 12, MUTED, false);
-            sub.setSingleLine(true);
-            sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            middle.addView(sub);
-            row.addView(middle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-            final boolean isFav = favs.contains(s.index);
-            TextView star = text(isFav ? "★" : "☆", 24, ACCENT, false);
-            star.setPadding(dp(8), 0, dp(8), 0);
-            star.setOnClickListener(v -> {
-                Prefs.toggleFavourite(MainActivity.this, s.index);
-                if (filter == Filter.FAVOURITES) refresh();
-                else { favs = Prefs.favourites(MainActivity.this); adapter.notifyDataSetChanged(); }
-            });
-            row.addView(star);
-            return row;
+            Row r = rows.get(position);
+            switch (r.type) {
+                case ROW_HEADER: {
+                    TextView h = text(r.title, 15, ACCENT, true);
+                    h.setPadding(dp(4), dp(16), dp(4), dp(6));
+                    return h;
+                }
+                case ROW_BACK: {
+                    TextView b = text(r.title, 15, ACCENT, true);
+                    b.setPadding(dp(4), dp(12), dp(4), dp(12));
+                    return b;
+                }
+                case ROW_COUNTRY: {
+                    LinearLayout row = stationRowShell();
+                    row.addView(badge(r.title, r.cc), new LinearLayout.LayoutParams(dp(46), dp(46)));
+                    LinearLayout mid = column();
+                    mid.setPadding(dp(12), 0, dp(6), 0);
+                    mid.addView(text(r.title, 16, TEXT, true));
+                    mid.addView(text(r.count + (r.count == 1 ? " station" : " stations"), 12, MUTED, false));
+                    row.addView(mid, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                    row.addView(text("›", 26, ACCENT, false));
+                    return row;
+                }
+                default:
+                    return stationRow(r.station);
+            }
         }
+    }
+
+    private LinearLayout stationRowShell() {
+        LinearLayout row = row();
+        row.setPadding(dp(4), dp(10), dp(6), dp(10));
+        return row;
+    }
+
+    private View stationRow(final Station s) {
+        LinearLayout row = stationRowShell();
+
+        // Logo on top of the initials badge: the badge shows until the logo arrives.
+        FrameLayout logo = new FrameLayout(this);
+        logo.addView(badge(s.name, null));
+        if (s.logo != null) {
+            final ImageView img = new ImageView(this);
+            img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            img.setPadding(dp(3), dp(3), dp(3), dp(3));
+            img.setBackground(roundRect(0xFFFFFFFF));
+            img.setTag(s.logo);
+            logo.addView(img, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            ImageLoader.get().load(s.logo, (Bitmap bitmap) -> {
+                if (s.logo.equals(img.getTag())) img.setImageBitmap(bitmap);
+            });
+        }
+        row.addView(logo, new LinearLayout.LayoutParams(dp(46), dp(46)));
+
+        LinearLayout middle = column();
+        middle.setPadding(dp(12), 0, dp(6), 0);
+        TextView name = text(s.name, 16, TEXT, true);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        middle.addView(name);
+        StringBuilder meta = new StringBuilder();
+        if (s.low != null || (s.kbps > 0 && s.kbps <= 70)) meta.append("2G · ");
+        if (s.freq != null) meta.append(s.freq).append(" · ");
+        meta.append(s.genre != null ? s.genre : s.country);
+        TextView sub = text(meta.toString(), 12, MUTED, false);
+        sub.setSingleLine(true);
+        sub.setEllipsize(TextUtils.TruncateAt.END);
+        middle.addView(sub);
+        row.addView(middle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        boolean isFav = favs.contains(s.index);
+        TextView star = text(isFav ? "★" : "☆", 24, ACCENT, false);
+        star.setPadding(dp(8), 0, dp(8), 0);
+        star.setOnClickListener(v -> {
+            Prefs.toggleFavourite(MainActivity.this, s.index);
+            if (filter == Filter.FAVOURITES) refresh();
+            else { favs = Prefs.favourites(MainActivity.this); adapter.notifyDataSetChanged(); }
+        });
+        row.addView(star);
+        return row;
     }
 
     // ------------------------------------------------------------- helpers
 
     private static String label(Filter f) {
         switch (f) {
+            case COUNTRIES: return "Countries";
             case SLOW_2G: return "2G";
             case HISTORY: return "History";
             case FAVOURITES: return "Favourites";
@@ -286,6 +429,15 @@ public class MainActivity extends Activity {
         if (words.length == 0 || words[0].isEmpty()) return "?";
         if (words.length == 1) return words[0].substring(0, Math.min(2, words[0].length())).toUpperCase();
         return (words[0].substring(0, 1) + words[1].substring(0, 1)).toUpperCase();
+    }
+
+    /** Coloured initials circle, used for countries and as the placeholder under a logo. */
+    private TextView badge(String name, String code) {
+        TextView t = text(code != null ? code.toUpperCase() : initials(name), code != null ? 13 : 14, Color.WHITE, true);
+        t.setGravity(Gravity.CENTER);
+        String key = code != null ? code : name;
+        t.setBackground(circle(BADGE_COLOURS[Math.abs(key.hashCode()) % BADGE_COLOURS.length]));
+        return t;
     }
 
     private LinearLayout column() {
@@ -311,16 +463,16 @@ public class MainActivity extends Activity {
     }
 
     private TextView pill(String s) {
-        TextView t = text(s, 14, TEXT, true);
+        TextView t = text(s, 13, TEXT, true);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(12), dp(8), dp(12), dp(8));
+        t.setPadding(dp(6), dp(8), dp(6), dp(8));
         t.setBackground(pillBg(CARD));
         return t;
     }
 
-    private LinearLayout.LayoutParams weighted(int marginDp) {
+    private LinearLayout.LayoutParams weighted() {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp.setMargins(marginDp / 4, 0, marginDp / 4, 0);
+        lp.setMargins(dp(2), 0, dp(2), 0);
         return lp;
     }
 
@@ -328,6 +480,14 @@ public class MainActivity extends Activity {
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.RECTANGLE);
         g.setCornerRadius(dp(999));
+        g.setColor(colour);
+        return g;
+    }
+
+    private GradientDrawable roundRect(int colour) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.RECTANGLE);
+        g.setCornerRadius(dp(10));
         g.setColor(colour);
         return g;
     }
