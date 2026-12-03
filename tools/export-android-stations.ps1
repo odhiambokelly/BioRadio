@@ -25,3 +25,9 @@ New-Item -ItemType Directory -Force $dir | Out-Null
 $json = ConvertTo-Json -InputObject $out.ToArray() -Depth 4 -Compress
 [IO.File]::WriteAllText((Join-Path $dir 'stations.json'), $json, $utf8)
 "exported $($out.Count) stations to android\app\src\main\assets\stations.json"
+
+# Country flags go into the app too, so the country list shows them with no download.
+$flagDir = Join-Path $dir 'flags'
+New-Item -ItemType Directory -Force $flagDir | Out-Null
+Copy-Item -Path (Join-Path $Root 'flags\*.png') -Destination $flagDir -Force
+"copied $((Get-ChildItem $flagDir -Filter *.png).Count) flags"

@@ -315,7 +315,10 @@
         .stop-btn { border: none; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 800; padding: 11px 18px; font-size: 0.88rem; white-space: nowrap; }
         .stop-btn:hover { background: var(--accent-2); }
         @media (max-width: 640px) {
-            .volume-control, #muteBtn { display: none; }
+            .volume-control { padding: 2px 4px; gap: 0; }
+            .volume-btn { width: 26px; height: 26px; }
+            .volume-display { min-width: 30px; font-size: 0.7rem; }
+            #muteBtn { width: 36px; height: 36px; }
             .control-btn { width: 40px; height: 40px; }
             .stop-btn { padding: 10px 14px; }
             .np-logo { width: 40px; height: 40px; }
@@ -466,6 +469,7 @@
                 </div>
                 <button class="control-btn" id="nextBtn" aria-label="Next station">⏭</button>
                 <button class="control-btn sleep-btn" id="sleepBtn" aria-label="Sleep timer">🌙</button>
+                <button class="control-btn" id="shareBtn" aria-label="Share this station">⤴</button>
                 <button class="stop-btn" id="stopBtn">■ Stop</button>
             </div>
         </div>
@@ -1053,7 +1057,8 @@
                 card.classList.add('playing');
                 card.classList.remove('offline');
                 nowPlayingStation.textContent = name;
-                nowPlayingCountry.textContent = country;
+                const freqEl = card && card.querySelector('.freq');
+                nowPlayingCountry.textContent = country + (freqEl ? ' · ' + freqEl.textContent : '');
                 nowPlaying.classList.add('active');
                 currentPlayingBtn = btn;
                 currentPlayingCard = card;
@@ -1434,6 +1439,21 @@
         // ===== BATTERY: pause decorative animations when BioRadio is in the background =====
         document.addEventListener('visibilitychange', () => {
             document.body.classList.toggle('is-hidden', document.hidden);
+        });
+
+        // ===== SHARE: send this station to a friend (phone share sheet, or copy the link) =====
+        document.getElementById('shareBtn').addEventListener('click', async () => {
+            const station = currentStationData ? currentStationData.name : null;
+            if (!station) { showToast('Nothing playing', 'Start a station first, then share it.', 'info'); return; }
+            const slug = String(currentStationData.country).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+            const url = 'https://odhiambokelly.github.io/BioRadio/' + slug + '/';
+            const text = 'I am listening to ' + station + ' on BioRadio: ' + url;
+            if (navigator.share) {
+                try { await navigator.share({ title: 'BioRadio', text: text, url: url }); } catch (e) {}
+            } else {
+                try { await navigator.clipboard.writeText(text); showToast('Link copied', 'Paste it to share this station.', 'success'); }
+                catch (e) { showToast('Share', url, 'info'); }
+            }
         });
 
         // Register service worker for PWA
