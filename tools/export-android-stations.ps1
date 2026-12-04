@@ -33,3 +33,7 @@ $flagDir = Join-Path $dir 'flags'
 New-Item -ItemType Directory -Force $flagDir | Out-Null
 Copy-Item -Path (Join-Path $Root 'flags\*.png') -Destination $flagDir -Force
 "copied $((Get-ChildItem $flagDir -Filter *.png).Count) flags"
+
+# The same list is published on the website, so the app's Refresh button can download it.
+Copy-Item -Path (Join-Path $dir 'stations.json') -Destination (Join-Path $Root 'app-stations.json') -Force
+"published app-stations.json on the website"

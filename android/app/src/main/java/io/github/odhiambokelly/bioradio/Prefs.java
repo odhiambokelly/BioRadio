@@ -8,11 +8,15 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Saved history, favourites and settings on this phone. */
+/** Saved history, favourites and settings on this phone. Stations are saved by their key. */
 public final class Prefs {
     private static final String FILE = "bioradio";
-    private static final String KEY_HISTORY = "history";
-    private static final String KEY_FAVS = "favourites";
+    private static final String KEY_HISTORY = "history_keys";
+    private static final String KEY_FAVS = "favourite_keys";
+    private static final String KEY_MIGRATED = "keys_migrated";
+    // older versions saved station numbers under these names
+    private static final String OLD_HISTORY = "history";
+    private static final String OLD_FAVS = "favourites";
     private static final String KEY_DATA_SAVER = "data_saver";
     private static final String KEY_NOTIFY_OFFLINE = "notify_offline";
     private static final String KEY_AUTO_SKIP = "auto_skip";
@@ -24,26 +28,57 @@ public final class Prefs {
         return c.getSharedPreferences(FILE, Context.MODE_PRIVATE);
     }
 
+    /** Converts saved station numbers to station keys, once, using the list built into the app. */
+    private static void migrateIfNeeded(Context c) {
+        SharedPreferences sp = p(c);
+        if (sp.getBoolean(KEY_MIGRATED, false)) return;
+        List<Station> bundled = Catalog.bundled(c);
+        List<String> hist = new ArrayList<>();
+        for (String s : sp.getString(OLD_HISTORY, "").split(",")) {
+            try {
+                int i = Integer.parseInt(s);
+                if (i >= 0 && i < bundled.size()) hist.add(bundled.get(i).key);
+            } catch (NumberFormatException ignored) {}
+        }
+        Set<String> favs = new HashSet<>();
+        for (String s : sp.getStringSet(OLD_FAVS, new HashSet<String>())) {
+            try {
+                int i = Integer.parseInt(s);
+                if (i >= 0 && i < bundled.size()) favs.add(bundled.get(i).key);
+            } catch (NumberFormatException ignored) {}
+        }
+        sp.edit()
+                .putString(KEY_HISTORY, join(hist))
+                .putStringSet(KEY_FAVS, favs)
+                .putBoolean(KEY_MIGRATED, true)
+                .apply();
+    }
+
+    private static String join(List<String> keys) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < keys.size() && i < HISTORY_MAX; i++) {
+            if (i > 0) sb.append(',');
+            sb.append(keys.get(i));
+        }
+        return sb.toString();
+    }
+
     // ---- History: most recent first, no repeats ----
 
-    public static List<Integer> history(Context c) {
-        List<Integer> out = new ArrayList<>();
+    public static List<String> history(Context c) {
+        migrateIfNeeded(c);
+        List<String> out = new ArrayList<>();
         for (String s : p(c).getString(KEY_HISTORY, "").split(",")) {
-            try { if (!s.isEmpty()) out.add(Integer.parseInt(s)); } catch (NumberFormatException ignored) {}
+            if (!s.isEmpty()) out.add(s);
         }
         return out;
     }
 
-    public static void addHistory(Context c, int stationIndex) {
-        List<Integer> list = history(c);
-        list.remove(Integer.valueOf(stationIndex));
-        list.add(0, stationIndex);
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < list.size() && i < HISTORY_MAX; i++) {
-            if (i > 0) sb.append(',');
-            sb.append(list.get(i));
-        }
-        p(c).edit().putString(KEY_HISTORY, sb.toString()).apply();
+    public static void addHistory(Context c, String stationKey) {
+        List<String> list = history(c);
+        list.remove(stationKey);
+        list.add(0, stationKey);
+        p(c).edit().putString(KEY_HISTORY, join(list)).apply();
     }
 
     public static void clearHistory(Context c) {
@@ -52,22 +87,17 @@ public final class Prefs {
 
     // ---- Favourites ----
 
-    public static Set<Integer> favourites(Context c) {
-        Set<Integer> out = new HashSet<>();
-        for (String s : p(c).getStringSet(KEY_FAVS, new HashSet<String>())) {
-            try { out.add(Integer.parseInt(s)); } catch (NumberFormatException ignored) {}
-        }
-        return out;
+    public static Set<String> favourites(Context c) {
+        migrateIfNeeded(c);
+        return new HashSet<>(p(c).getStringSet(KEY_FAVS, new HashSet<String>()));
     }
 
     /** Returns true if the station is now a favourite. */
-    public static boolean toggleFavourite(Context c, int stationIndex) {
-        Set<Integer> favs = favourites(c);
-        boolean nowOn = !favs.contains(stationIndex);
-        if (nowOn) favs.add(stationIndex); else favs.remove(stationIndex);
-        Set<String> asStrings = new HashSet<>();
-        for (Integer i : favs) asStrings.add(String.valueOf(i));
-        p(c).edit().putStringSet(KEY_FAVS, asStrings).apply();
+    public static boolean toggleFavourite(Context c, String stationKey) {
+        Set<String> favs = favourites(c);
+        boolean nowOn = !favs.contains(stationKey);
+        if (nowOn) favs.add(stationKey); else favs.remove(stationKey);
+        p(c).edit().putStringSet(KEY_FAVS, favs).apply();
         return nowOn;
     }
 

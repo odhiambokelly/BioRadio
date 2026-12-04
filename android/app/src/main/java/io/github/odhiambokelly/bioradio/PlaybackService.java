@@ -65,7 +65,7 @@ public class PlaybackService extends MediaLibraryService {
     private int attempts;
     private boolean historyLogged;
     /** Stations that failed in this session. They are skipped by next/previous until they play again. */
-    private final Set<Integer> offline = new HashSet<>();
+    private final Set<String> offline = new HashSet<>();
 
     @Override
     public void onCreate() {
@@ -90,9 +90,9 @@ public class PlaybackService extends MediaLibraryService {
                 Station s = current;
                 if (state == Player.STATE_READY && s != null) {
                     attempts = 0;
-                    offline.remove(s.index);
+                    offline.remove(s.key);
                     if (!historyLogged) {
-                        Prefs.addHistory(PlaybackService.this, s.index);
+                        Prefs.addHistory(PlaybackService.this, s.key);
                         historyLogged = true;
                     }
                 }
@@ -112,7 +112,7 @@ public class PlaybackService extends MediaLibraryService {
                     }, 2000L * attempts);
                     return;
                 }
-                offline.add(failed.index);
+                offline.add(failed.key);
                 if (Prefs.notifyOffline(PlaybackService.this)) notifyOffline(failed);
                 if (Prefs.autoSkip(PlaybackService.this)) {
                     handler.postDelayed(() -> { if (current == failed) step(1); }, 1500);
@@ -173,10 +173,13 @@ public class PlaybackService extends MediaLibraryService {
     void step(int direction) {
         List<Station> all = Catalog.all(this);
         if (all.isEmpty()) return;
-        int start = current == null ? 0 : current.index;
+        int start = 0;
+        for (int i = 0; current != null && i < all.size(); i++) {
+            if (all.get(i).key.equals(current.key)) { start = i; break; }
+        }
         for (int i = 1; i <= all.size(); i++) {
             int idx = ((start + direction * i) % all.size() + all.size()) % all.size();
-            if (!offline.contains(idx)) {
+            if (!offline.contains(all.get(idx).key)) {
                 play(all.get(idx));
                 return;
             }
@@ -238,14 +241,14 @@ public class PlaybackService extends MediaLibraryService {
             out.add(folder(FOLDER_FAVOURITES, "Favourites", MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS));
             out.add(folder(FOLDER_COUNTRIES, "All countries", MediaMetadata.MEDIA_TYPE_FOLDER_MIXED));
         } else if (FOLDER_HISTORY.equals(parentId)) {
-            for (int idx : Prefs.history(this)) {
-                if (idx >= 0 && idx < all.size()) out.add(stationItem(all.get(idx)));
+            for (String k : Prefs.history(this)) {
+                Station s = Catalog.byKey(this, k);
+                if (s != null) out.add(stationItem(s));
             }
         } else if (FOLDER_FAVOURITES.equals(parentId)) {
-            List<Integer> favs = new ArrayList<>(Prefs.favourites(this));
-            Collections.sort(favs);
-            for (int idx : favs) {
-                if (idx >= 0 && idx < all.size()) out.add(stationItem(all.get(idx)));
+            Set<String> favs = Prefs.favourites(this);
+            for (Station s : all) {
+                if (favs.contains(s.key)) out.add(stationItem(s));
             }
         } else if (FOLDER_COUNTRIES.equals(parentId)) {
             Map<String, String> countries = new LinkedHashMap<>();
@@ -340,6 +343,6 @@ public class PlaybackService extends MediaLibraryService {
                 .setAutoCancel(true)
                 .build();
         ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE))
-                .notify(OFFLINE_NOTIFICATION_BASE + s.index, n);
+                .notify(OFFLINE_NOTIFICATION_BASE + s.key.hashCode() % 1000, n);
     }
 }

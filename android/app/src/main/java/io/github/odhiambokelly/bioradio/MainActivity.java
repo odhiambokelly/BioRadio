@@ -91,7 +91,7 @@ public class MainActivity extends Activity {
     private final Map<String, Bitmap> flags = new HashMap<>();
     private List<Station> all;
     private final List<Row> rows = new ArrayList<>();
-    private Set<Integer> favs = Collections.emptySet();
+    private Set<String> favs = Collections.emptySet();
     private Filter filter = Filter.ALL;
     private String openCountry;
 
@@ -150,6 +150,10 @@ public class MainActivity extends Activity {
         TextView settings = pill("⚙");
         settings.setTextSize(18);
         settings.setOnClickListener(v -> showSettings());
+        TextView refreshBtn = pill("⟳");
+        refreshBtn.setTextSize(18);
+        refreshBtn.setOnClickListener(v -> refreshStations(false));
+        header.addView(refreshBtn);
         header.addView(settings);
         root.addView(header);
 
@@ -196,6 +200,7 @@ public class MainActivity extends Activity {
         setContentView(screen);
         refresh();
         connect();
+        refreshStations(true);   // quiet check for new stations each time the app opens
 
         if (Build.VERSION.SDK_INT >= 33) {
             ActivityCompat.requestPermissions(this, new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
@@ -372,8 +377,22 @@ public class MainActivity extends Activity {
         if (controller == null || all.isEmpty()) return;
         Station s = current();
         int n = all.size();
-        int base = s == null ? 0 : s.index;
+        int base = 0;
+        if (s != null) for (int i = 0; i < n; i++) if (all.get(i).key.equals(s.key)) { base = i; break; }
         play(all.get(((base + direction) % n + n) % n));
+    }
+
+    /** Gets the latest station list. Playback and the list keep their place; only new data is shown. */
+    private void refreshStations(boolean quiet) {
+        Catalog.refresh(this, main, (int count, String error) -> {
+            if (error != null) {
+                if (!quiet) android.widget.Toast.makeText(this, error, android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            all = Catalog.all(this);
+            refresh();
+            if (!quiet) android.widget.Toast.makeText(this, "Stations up to date: " + count, android.widget.Toast.LENGTH_SHORT).show();
+        });
     }
 
     private void togglePlay() {
@@ -549,15 +568,14 @@ public class MainActivity extends Activity {
                 addByCountry(true);
                 break;
             case HISTORY:
-                for (int idx : Prefs.history(this)) {
-                    if (idx >= 0 && idx < all.size()) rows.add(new Row(ROW_STATION, null, null, 0, all.get(idx)));
+                for (String k : Prefs.history(this)) {
+                    Station hs = Catalog.byKey(this, k);
+                    if (hs != null) rows.add(new Row(ROW_STATION, null, null, 0, hs));
                 }
                 break;
             case FAVOURITES:
-                List<Integer> sorted = new ArrayList<>(favs);
-                Collections.sort(sorted);
-                for (int idx : sorted) {
-                    if (idx >= 0 && idx < all.size()) rows.add(new Row(ROW_STATION, null, null, 0, all.get(idx)));
+                for (Station fs : all) {
+                    if (favs.contains(fs.key)) rows.add(new Row(ROW_STATION, null, null, 0, fs));
                 }
                 break;
             default:
@@ -690,11 +708,11 @@ public class MainActivity extends Activity {
         middle.addView(sub);
         row.addView(middle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        boolean isFav = favs.contains(s.index);
+        boolean isFav = favs.contains(s.key);
         TextView star = text(isFav ? "★" : "☆", 24, ACCENT, false);
         star.setPadding(dp(8), 0, dp(8), 0);
         star.setOnClickListener(v -> {
-            Prefs.toggleFavourite(MainActivity.this, s.index);
+            Prefs.toggleFavourite(MainActivity.this, s.key);
             if (filter == Filter.FAVOURITES) {
                 refresh();
             } else {
