@@ -34,7 +34,7 @@ public final class Catalog {
                 out.add(new Station(i,
                         o.getString("country"), o.getString("cc"), o.getString("name"),
                         str(o, "genre"), str(o, "freq"), o.getString("url"),
-                        str(o, "low"), str(o, "logo"), o.isNull("kbps") ? 0 : o.optInt("kbps", 0)));
+                        str(o, "low"), str(o, "logo"), o.isNull("kbps") ? 0 : o.optInt("kbps", 0), str(o, "art")));
             }
         } catch (IOException | JSONException e) {
             throw new RuntimeException("Could not read stations.json", e);

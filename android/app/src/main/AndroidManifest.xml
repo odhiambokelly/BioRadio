@@ -43,5 +43,12 @@
             </intent-filter>
         </service>
 
+        <!-- Station artwork for Android Auto and the lock screen (read-only public logos). -->
+        <provider
+            android:name=".ArtProvider"
+            android:authorities="io.github.odhiambokelly.bioradio.art"
+            android:exported="true"
+            android:grantUriPermissions="true" />
+
     </application>
 </manifest>

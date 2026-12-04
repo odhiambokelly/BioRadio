@@ -209,7 +209,10 @@ public class PlaybackService extends MediaLibraryService {
                 .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
                 .setIsPlayable(playable)
                 .setIsBrowsable(false);
-        if (s.logo != null) b.setArtworkUri(Uri.parse(s.logo));
+        // Bundled 512 x 512 artwork: sharp and bright on car screens, works offline, and Android Auto
+        // can show it in its lists (it only loads content:// pictures there). Web logo as a fallback.
+        if (s.art != null) b.setArtworkUri(ArtProvider.uriFor(s.art));
+        else if (s.logo != null) b.setArtworkUri(Uri.parse(s.logo));
         return b.build();
     }
 

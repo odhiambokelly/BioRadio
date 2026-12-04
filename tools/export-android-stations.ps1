@@ -14,9 +14,11 @@ $out = New-Object System.Collections.Generic.List[object]
 foreach ($g in $data) {
     foreach ($s in $g.s) {
         $logo = if ($s[4]) { $SiteUrl + 'logos/' + $s[4] } else { $null }
+        # Car artwork made by tools/build-artwork.py (same naming rule): the logo's name, or country code + station name.
+        $art = if ($s[4]) { ($s[4] -replace '\.[a-z]+$', '') + '.webp' } else { $g.cc.ToLower() + '-' + (($s[0].ToLower() -replace '[^a-z0-9]+', '-').Trim('-')) + '.webp' }
         $out.Add([ordered]@{
             country = $g.c; cc = $g.cc; name = $s[0]; genre = $s[1]; freq = $s[2];
-            url = $s[3]; low = $s[5]; logo = $logo; kbps = $s[6]
+            url = $s[3]; low = $s[5]; logo = $logo; kbps = $s[6]; art = $art
         })
     }
 }

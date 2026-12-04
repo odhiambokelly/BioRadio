@@ -35,6 +35,12 @@ android {
         }
     }
 
+    // Car artwork in assets/art/ is served straight from the APK, which needs it stored uncompressed
+    // (WebP is already compressed, so the APK is no bigger).
+    androidResources {
+        noCompress 'webp'
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
