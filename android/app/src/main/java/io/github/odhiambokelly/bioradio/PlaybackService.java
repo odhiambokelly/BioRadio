@@ -62,6 +62,8 @@ public class PlaybackService extends MediaLibraryService {
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private volatile Station current;
+    /** True while the user wants audio (set by play, cleared by pause). Saved so the car can resume it. */
+    private volatile boolean wantPlaying;
     private int attempts;
     private boolean historyLogged;
     /** Stations that failed in this session. They are skipped by next/previous until they play again. */
@@ -133,7 +135,9 @@ public class PlaybackService extends MediaLibraryService {
         // The session sees this wrapper. Next/previous (steering wheel, lock screen, Android Auto)
         // move between stations instead of between items in a playlist.
         Player sessionPlayer = new ForwardingPlayer(exo) {
-            @Override public void seekToNext() { step(1); }
+            @Override public void play() { wantPlaying = true; super.play(); saveLast(); }
+             public void pause() { wantPlaying = false; super.pause(); saveLast(); }
+             public void seekToNext() { step(1); }
             @Override public void seekToNextMediaItem() { step(1); }
             @Override public void seekToPrevious() { step(-1); }
             @Override public void seekToPreviousMediaItem() { step(-1); }
@@ -171,6 +175,7 @@ public class PlaybackService extends MediaLibraryService {
 
     @Override
     public void onDestroy() {
+        saveLast();
         handler.removeCallbacksAndMessages(null);
         session.release();
         exo.release();
@@ -200,6 +205,8 @@ public class PlaybackService extends MediaLibraryService {
         current = s;
         attempts = 0;
         historyLogged = false;
+        wantPlaying = true;
+        saveLast();
         exo.setMediaItem(itemFor(s));
         exo.prepare();
         exo.play();
@@ -282,7 +289,29 @@ public class PlaybackService extends MediaLibraryService {
                 .build();
     }
 
+    private void saveLast() {
+        Station s = current;
+        if (s != null) Prefs.saveLastStation(this, s, wantPlaying);
+    }
+
     private final class LibraryCallback implements MediaLibraryService.MediaLibrarySession.Callback {
+
+        /** Android Auto asks for the last station when the car starts. Resume it only if it was playing. */
+        
+        public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onPlaybackResumption(
+                MediaSession mediaSession, MediaSession.ControllerInfo controller) {
+            Station last = Prefs.lastStation(PlaybackService.this);
+            if (last == null || !Prefs.wasPlaying(PlaybackService.this)) {
+                return Futures.immediateFailedFuture(new UnsupportedOperationException("nothing to resume"));
+            }
+            current = last;
+            attempts = 0;
+            historyLogged = false;
+            wantPlaying = true;
+            return Futures.immediateFuture(new MediaSession.MediaItemsWithStartPosition(
+                    Collections.singletonList(itemFor(last)), 0, 0L));
+        }
+
 
         @Override
         public ListenableFuture<LibraryResult<MediaItem>> onGetLibraryRoot(

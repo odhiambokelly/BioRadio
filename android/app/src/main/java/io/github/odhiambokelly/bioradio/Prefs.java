@@ -101,6 +101,33 @@ public final class Prefs {
         return nowOn;
     }
 
+    // ---- Last station, so the car can resume it ----
+    public static void saveLastStation(Context c, Station s, boolean wasPlaying) {
+        p(c).edit()
+                .putString("last_key", s.key)
+                .putString("last_name", s.name)
+                .putString("last_url", s.url)
+                .putString("last_logo", s.logo)
+                .putBoolean("was_playing", wasPlaying)
+                .putLong("last_played_at", System.currentTimeMillis())
+                .apply();
+    }
+
+    /** The last station played, or null if none. Uses the current list when the station is still there. */
+    public static Station lastStation(Context c) {
+        SharedPreferences sp = p(c);
+        String key = sp.getString("last_key", null);
+        if (key == null) return null;
+        Station now = Catalog.byKey(c, key);
+        if (now != null) return now;
+        String url = sp.getString("last_url", null);
+        if (url == null) return null;
+        return new Station("", "", sp.getString("last_name", "BioRadio"), null, null, url, null,
+                sp.getString("last_logo", null), null, 0);
+    }
+
+    public static boolean wasPlaying(Context c) { return p(c).getBoolean("was_playing", false); }
+
     // ---- Settings ----
 
     public static boolean dataSaver(Context c) { return p(c).getBoolean(KEY_DATA_SAVER, false); }
