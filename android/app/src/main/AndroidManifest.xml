@@ -52,7 +52,7 @@
             android:grantUriPermissions="true">
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="/file_paths" />
+                android:resource="@xml/file_paths" />
         </provider>
 
         <!-- Station artwork for Android Auto and the lock screen (read-only public logos). -->
