@@ -55,7 +55,7 @@ public class PlaybackService extends MediaLibraryService {
 
     static final String CHANNEL_OFFLINE = "station_status";
     private static final int OFFLINE_NOTIFICATION_BASE = 2000;
-    private static final int MAX_RETRIES = 2;
+    private static final int MAX_RETRIES = 8;   // a car can lose signal for a minute in a tunnel
 
     private ExoPlayer exo;
     private MediaLibrarySession session;
@@ -80,7 +80,7 @@ public class PlaybackService extends MediaLibraryService {
                 .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
                 .setLoadControl(new DefaultLoadControl.Builder()
-                        .setBufferDurationsMs(2000, 8000, 1000, 2000)
+                        .setBufferDurationsMs(15000, 30000, 2500, 5000)   // ~15 s cushion so short signal drops do not pause the car radio
                         .build())
                 .build();
 
@@ -96,6 +96,16 @@ public class PlaybackService extends MediaLibraryService {
                         historyLogged = true;
                     }
                 }
+                // A live stream that closes cleanly reports "ended", not an error. Reconnect while the user still wants audio.
+                if (state == Player.STATE_ENDED && s != null && exo.getPlayWhenReady() && attempts < MAX_RETRIES) {
+                    attempts++;
+                    handler.postDelayed(() -> {
+                        if (current == s) {
+                            exo.prepare();
+                            exo.play();
+                        }
+                    }, Math.min(2000L * attempts, 15000L));
+                }
             }
 
             @Override
@@ -109,7 +119,7 @@ public class PlaybackService extends MediaLibraryService {
                             exo.prepare();
                             exo.play();
                         }
-                    }, 2000L * attempts);
+                    }, Math.min(2000L * attempts, 15000L));
                     return;
                 }
                 offline.add(failed.key);
