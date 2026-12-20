@@ -152,7 +152,7 @@ public class MainActivity extends Activity {
         settings.setOnClickListener(v -> showSettings());
         TextView refreshBtn = pill("⟳");
         refreshBtn.setTextSize(18);
-        refreshBtn.setOnClickListener(v -> refreshStations(false));
+        refreshBtn.setOnClickListener(v -> { refreshStations(false); checkForUpdate(false); });
         header.addView(refreshBtn);
         header.addView(settings);
         root.addView(header);
@@ -201,6 +201,7 @@ public class MainActivity extends Activity {
         refresh();
         connect();
         refreshStations(true);   // quiet check for new stations each time the app opens
+        checkForUpdate(true);    // and for a newer app version
 
         if (Build.VERSION.SDK_INT >= 33) {
             ActivityCompat.requestPermissions(this, new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
@@ -392,6 +393,39 @@ public class MainActivity extends Activity {
             all = Catalog.all(this);
             refresh();
             if (!quiet) android.widget.Toast.makeText(this, "Stations up to date: " + count, android.widget.Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    /** Looks for a newer app. Quiet checks (on open) only speak up when there is something to install. */
+    private void checkForUpdate(boolean quiet) {
+        AppUpdate.check(this, main, (int latest, boolean newer, String error) -> {
+            if (error != null) {
+                if (!quiet) android.widget.Toast.makeText(this, error, android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (!newer) {
+                if (!quiet) android.widget.Toast.makeText(this, "BioRadio is up to date", android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("Update available")
+                    .setMessage("A new version of BioRadio is ready. Your favourites and history are kept.")
+                    .setPositiveButton("Update", (d, w) -> downloadUpdate())
+                    .setNegativeButton("Later", null)
+                    .show();
+        });
+    }
+
+    private void downloadUpdate() {
+        android.widget.Toast.makeText(this, "Downloading the update…", android.widget.Toast.LENGTH_SHORT).show();
+        AppUpdate.download(this, main, (java.io.File apk, String error) -> {
+            if (error != null) {
+                android.widget.Toast.makeText(this, error, android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (!AppUpdate.install(this, apk)) {
+                android.widget.Toast.makeText(this, "Allow installs for BioRadio, then tap Update again.", android.widget.Toast.LENGTH_LONG).show();
+            }
         });
     }
 
